@@ -22,6 +22,17 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans KR',sans
 .tag:hover{border-color:#aaa;color:#555}
 .tag.active{background:#1a1a1a;border-color:#1a1a1a;color:#fff}
 
+/* 카테고리 막대 그래프 */
+.cat-bar-wrap{background:#fff;border-radius:12px;border:0.5px solid #ebebeb;padding:1.1rem 1.25rem;margin-bottom:1.5rem}
+.cat-bar-title{font-size:11px;color:#aaa;margin-bottom:.85rem;letter-spacing:0.04em;font-weight:500;text-transform:uppercase}
+.cat-bar-track{display:flex;width:100%;height:28px;border-radius:6px;overflow:hidden;gap:1px}
+.cat-seg{height:100%;transition:opacity .15s;cursor:pointer;position:relative;min-width:2px}
+.cat-seg:hover{opacity:0.75}
+.cat-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:.85rem}
+.cat-legend-item{display:flex;align-items:center;gap:5px;font-size:11px;color:#666;cursor:pointer;white-space:nowrap}
+.cat-legend-item:hover{color:#1a1a1a}
+.cat-legend-dot{width:8px;height:8px;border-radius:2px;flex-shrink:0}
+
 /* 통계 - 전체만 */
 .stats{display:grid;grid-template-columns:1fr;gap:10px;margin-bottom:1.75rem}
 .stat{background:#fff;border-radius:10px;padding:.85rem 1rem;border:0.5px solid #ebebeb;display:flex;align-items:center;gap:1rem}
@@ -84,6 +95,13 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans KR',sans
     <div class="logo">dmp archive<span>내부 프로젝트 포트폴리오</span></div>
     <div class="count-badge">총 <span id="count">0</span>개 프로젝트</div>
   </div>
+  <!-- 카테고리 막대 그래프 -->
+  <div class="cat-bar-wrap">
+    <div class="cat-bar-title">카테고리별 구성</div>
+    <div class="cat-bar-track" id="cat-bar"></div>
+    <div class="cat-legend" id="cat-legend"></div>
+  </div>
+
   <div class="search-row">
     <input type="text" id="search" placeholder="프로젝트명, 위치, 키워드 검색..." oninput="applyFilters()">
   </div>
@@ -196,6 +214,60 @@ function sortByLatest(ps){
     const ya=parseInt(a['설계년도'])||0;
     const yb=parseInt(b['설계년도'])||0;
     return yb-ya;
+  });
+}
+
+/* 카테고리 팔레트 */
+const CAT_COLORS=['#6B8FD4','#6BBFA8','#D4956B','#C47EB5','#8AC46B','#D4C46B','#6BA8D4','#D47B6B','#7B6BD4','#6BD4C4','#D4A06B','#A06BD4','#6BD480','#D46B8F','#8F6BD4'];
+
+function buildCatBar(ps){
+  const total=ps.length;
+  if(!total)return;
+
+  // 카테고리별 카운트
+  const counts={};
+  ps.forEach(p=>{
+    const cat=(p['카테고리']||'').trim()||'카테고리 미지정';
+    counts[cat]=(counts[cat]||0)+1;
+  });
+
+  // 정렬: 많은 순, 미지정은 맨 뒤
+  const sorted=Object.entries(counts).sort((a,b)=>{
+    if(a[0]==='카테고리 미지정')return 1;
+    if(b[0]==='카테고리 미지정')return -1;
+    return b[1]-a[1];
+  });
+
+  const bar=document.getElementById('cat-bar');
+  const legend=document.getElementById('cat-legend');
+  bar.innerHTML='';legend.innerHTML='';
+
+  sorted.forEach(([cat,cnt],i)=>{
+    const pct=(cnt/total*100).toFixed(2);
+    const color=cat==='카테고리 미지정'?'#d0d0ce':CAT_COLORS[i%CAT_COLORS.length];
+
+    // 막대 세그먼트
+    const seg=document.createElement('div');
+    seg.className='cat-seg';
+    seg.style.cssText=`width:${pct}%;background:${color}`;
+    seg.title=`${cat}: ${cnt}개 (${pct}%)`;
+    seg.onclick=()=>{
+      // 해당 카테고리 필터 적용
+      if(cat!=='카테고리 미지정'){
+        document.getElementById('f-cat').value=cat;
+        applyFilters();
+        document.getElementById('f-cat').scrollIntoView({behavior:'smooth',block:'nearest'});
+      }
+    };
+    bar.appendChild(seg);
+
+    // 범례
+    const item=document.createElement('div');
+    item.className='cat-legend-item';
+    item.innerHTML=`<div class="cat-legend-dot" style="background:${color}"></div><span>${cat} <span style="color:#aaa">${cnt}</span></span>`;
+    item.title=`${pct}%`;
+    item.onclick=seg.onclick;
+    legend.appendChild(item);
   });
 }
 
@@ -318,6 +390,7 @@ async function loadData(){
     all=parseCSV(text).filter(p=>p['프로젝트명']);
     if(!all.length)throw new Error('empty');
     buildFilters(all);
+    buildCatBar(all);
     applyFilters();
   }catch(e){
     document.getElementById('grid').innerHTML=`<div class="errmsg">
